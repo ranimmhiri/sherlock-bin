@@ -16,9 +16,19 @@ TEST_FOLDER = Path("data/test")
 st.set_page_config(page_title="Sherlock Bin", page_icon="🕵️", layout="centered")
 
 CSS = """
-.stApp {background: linear-gradient(160deg, #1b1a2e 0%, #2b2140 60%, #3b2a1a 100%);}
+.stApp {background: linear-gradient(160deg, #1b1a2e, #2b2140, #3b2a1a, #1b1a2e);
+        background-size: 400% 400%; animation: bgmove 18s ease infinite;}
+@keyframes bgmove {0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%}}
+h1 {animation: float 3s ease-in-out infinite;}
+@keyframes float {0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)}}
 h1, h2, h3 {font-family: Georgia, serif; color: #F4D58D !important;}
 .stTabs [aria-selected="true"] {color: #F4D58D !important;}
+[data-testid="stImage"] img {border-radius: 14px; animation: zoomin .6s ease-out;
+        box-shadow: 0 0 25px rgba(244,213,141,.35);}
+@keyframes zoomin {from{transform:scale(.85);opacity:0} to{transform:scale(1);opacity:1}}
+[data-testid="stMarkdownContainer"] div[style*="border-radius:14px"] {animation: pop .5s ease-out, glow 2s ease-in-out infinite;}
+@keyframes pop {0%{transform:scale(.6);opacity:0} 80%{transform:scale(1.05)} 100%{transform:scale(1);opacity:1}}
+@keyframes glow {0%,100%{box-shadow:0 0 10px rgba(244,213,141,.3)} 50%{box-shadow:0 0 28px rgba(244,213,141,.7)}}
 """
 st.markdown("<" + "style>" + CSS + "</" + "style>", unsafe_allow_html=True)
 
@@ -53,7 +63,8 @@ def try_page(model):
     if file is None:
         return
     image = ImageOps.exif_transpose(Image.open(file)).convert("RGB")
-    probabilities = predict(model, [image])[0].tolist()
+    with st.spinner("🔎 Sherlock is examining the clues..."):
+            probabilities = predict(model, [image])[0].tolist()
     best = max(range(len(CLASSES)), key=lambda i: probabilities[i])
     label, conf = CLASSES[best], probabilities[best]
     color, bin_name, tip = BINS[label]

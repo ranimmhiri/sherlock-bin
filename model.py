@@ -50,15 +50,12 @@ def build_model(name, pretrained=True):
 def predict(model, images):
     """images: list of PIL images. Return a tensor (number of images, 5) of probabilities."""
     model.eval()
-
-    # TO_DO 2: images -> probabilities.
-    #   a) Apply eval_transform to each image and stack the results into one batch.
-    #   b) Give the batch to the model, then turn its outputs into probabilities that sum to 1 for each image.
     batch = torch.stack([eval_transform(img.convert("RGB")) for img in images])
-    # TTA : moyenne des prédictions sur l'image et sur son miroir
-    p1 = torch.softmax(model(batch), dim=1)
-    p2 = torch.softmax(model(torch.flip(batch, dims=[3])), dim=1)
-    return (p1 + p2) / 2
+    # TTA : 4 vues de chaque photo (normale, miroir, zoom centre, zoom miroir)
+    zoom = torch.nn.functional.interpolate(batch[:, :, 16:-16, 16:-16], size=(IMAGE_SIZE, IMAGE_SIZE),
+                                           mode="bilinear", align_corners=False)
+    views = [batch, torch.flip(batch, dims=[3]), zoom, torch.flip(zoom, dims=[3])]
+    return torch.stack([torch.softmax(model(v), dim=1) for v in views]).mean(dim=0)
 
 def save_model(model, name, path="model.pt"):
     torch.save({"name": name, "weights": model.state_dict()}, path)
