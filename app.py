@@ -175,7 +175,7 @@ def try_page(model):
         history.insert(0, (image.resize((120, 120)), label, conf))
 
     left, right = st.columns([1, 1], gap="large")
-    left.image(image, use_container_width=True, caption=f"📁 Case #{len(history)}")
+    left.image(image, width="stretch", caption=f"📁 Case #{len(history)}")
     with right:
         if conf < CONFIDENCE_MIN:
             second = sorted(range(len(CLASSES)), key=lambda i: -probabilities[i])[1]
@@ -224,7 +224,7 @@ def game_page(model):
     path, truth = st.session_state.round
     img = Image.open(path).convert("RGB")
     a, b = st.columns([1, 1], gap="large")
-    a.image(img, use_container_width=True)
+    a.image(img, width="stretch")
     with b:
         guess = st.radio("Your guess", CLASSES, format_func=str.capitalize, key=f"guess-{path}")
         if st.button("🔍 Reveal the truth", disabled=st.session_state.answered):
@@ -280,7 +280,7 @@ def lab_page(version):
         st.markdown("##### Confusion matrix (rows = truth, columns = Sherlock)")
         cm = pd.crosstab(pd.Series([CLASSES[y] for y in ys], name="truth"),
                          pd.Series([CLASSES[p] for p in ps], name="Sherlock"))
-        st.dataframe(cm.reindex(index=CLASSES, columns=CLASSES, fill_value=0), use_container_width=True)
+        st.dataframe(cm.reindex(index=CLASSES, columns=CLASSES, fill_value=0), width="stretch")
     mistakes = [f"{CLASSES[y]} → {CLASSES[p]}" for y, p in zip(ys, ps) if y != p]
     if mistakes:
         top = pd.Series(mistakes).value_counts()
