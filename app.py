@@ -13,7 +13,16 @@ from model import CLASSES, load_model, predict
 MODEL_FILE = Path("model.pt")
 TEST_FOLDER = Path("data/test")
 
-st.set_page_config(page_title="Smart Bin")
+st.set_page_config(page_title="Sherlock Bin", page_icon="🕵️", layout="centered")
+
+BINS = {  # colour, bin, tip
+    "cardboard": ("#C8A165", "🟨 Yellow bin", "Flatten the box to save space."),
+    "glass":     ("#2E8B57", "🟩 Glass container", "No caps or lids, please!"),
+    "metal":     ("#8A9BA8", "🟨 Yellow bin", "Cans can be recycled forever."),
+    "paper":     ("#4A90D9", "🟦 Paper bin", "No need to remove the staples."),
+    "plastic":   ("#E8A33D", "🟨 Yellow bin", "Empty the bottle before throwing it away."),
+}
+CONFIDENCE_MIN = 0.55  # below this, Sherlock admits he is not sure
 
 
 @st.cache_resource(show_spinner="Loading the model")
@@ -22,28 +31,54 @@ def get_model(changed_at):          # reloaded only when model.pt changes
 
 
 def try_page(model):
-    # TO_DO 6: this page is yours. Change the texts, the colours, the layout, say which bin to use, add "not sure"...
-    st.header("Which bin?")
-    source = st.radio("Photo", ["Upload", "Camera"], horizontal=True)
-    if source == "Upload":
-        file = st.file_uploader("Choose a photo", type=["jpg", "jpeg", "png"])
-    else:
-        file = st.camera_input("Take a photo")
+    st.markdown("### 🔍 Show Sherlock a piece of waste")
+    st.caption("He inspects the material and tells you which bin it belongs in.")
+    source = st.radio("Photo", ["📁 Upload", "📷 Camera"], horizontal=True, label_visibility="collapsed")
+    file = (st.file_uploader("Choose a photo", type=["jpg", "jpeg", "png"])
+            if source.startswith("📁") else st.camera_input("Take a photo"))
     if file is None:
         return
-    image = ImageOps.exif_transpose(Image.open(file)).convert("RGB")        # phone photos: put them upright
+    image = ImageOps.exif_transpose(Image.open(file)).convert("RGB")
     probabilities = predict(model, [image])[0].tolist()
     best = max(range(len(CLASSES)), key=lambda i: probabilities[i])
-    left, right = st.columns(2)
-    left.image(image)
-    right.metric(f"{probabilities[best]:.0%} sure", CLASSES[best].capitalize())
-    right.bar_chart(pd.Series(probabilities, index=CLASSES), horizontal=True)
+    label, conf = CLASSES[best], probabilities[best]
+    color, bin_name, tip = BINS[label]
 
+    left, right = st.columns([1, 1])
+    left.image(image, use_container_width=True)
+    with right:
+        if conf < CONFIDENCE_MIN:
+            second = sorted(range(len(CLASSES)), key=lambda i: -probabilities[i])[1]
+            st.warning(f"🤔 Elementary… or not! I hesitate between **{label}** and **{CLASSES[second]}**. "
+                       "Try a closer photo with more light.")
+        else:
+            st.markdown(
+                f"<div style='background:{color};padding:18px;border-radius:14px;color:white'>"
+                f"<div style='font-size:14px;opacity:.9'>Sherlock's verdict</div>"
+                f"<div style='font-size:32px;font-weight:700'>{label.capitalize()}</div>"
+                f"<div style='font-size:18px'>{bin_name}</div></div>", unsafe_allow_html=True)
+            st.progress(conf, f"Confidence: {conf:.0%}")
+            st.info(f"♻️ {tip}")
+    st.markdown("##### The clues")
+    st.bar_chart(pd.Series(probabilities, index=CLASSES), horizontal=True)
 
 def about_page():
-    st.header("How we built it")
-    # TO_DO 7: tell visitors who you are, which model you chose, what you tried and what it changed.
-    st.write("Write your story here.")
+    st.header("🕵️ The investigation behind Sherlock Bin")
+    st.write("By **Ranim Mhiri**, Master's student, PSL Dauphine Tunis.")
+    st.subheader("My experiment log")
+    st.table(pd.DataFrame({
+        "What I changed": ["First model: MobileNetV3, last layer only + data augmentation",
+                           "Unfroze the head and the last 3 blocks, 15 epochs, lr 5e-4"],
+        "Validation accuracy": ["63%", "72%"],
+        "What I think": ["Good start, but a frozen network cannot adapt to waste images",
+                         "+9 points, but some overfitting (train loss 0.13)"],
+    }))
+    st.subheader("My ideas")
+    st.markdown("""
+- **Augmentation designed for real life**: zoom, rotation, lighting changes, and sometimes grayscale so the model looks at texture rather than colour.
+- **Sherlock knows when to doubt**: below 55% confidence, the app admits it is unsure instead of being confidently wrong.
+- **A useful app**: material colour, the right bin and a recycling tip.
+""")
 
 
 # ------------------------------------------------------------------ submission page: complete, nothing to change
@@ -119,7 +154,7 @@ def submit_page(model, version):
 
 
 # ------------------------------------------------------------------ the app
-st.title("Smart Bin")
+st.title("🕵️ Sherlock Bin")
 model, version = None, None
 if MODEL_FILE.exists():
     version = MODEL_FILE.stat().st_mtime

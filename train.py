@@ -12,15 +12,23 @@ from model import CLASSES, build_model, eval_transform, save_model
 
 # Your settings: change them, and write down what each change gives.
 MODEL = "mobilenet_v3_small"        # mobilenet_v3_small | resnet18 | efficientnet_b0
-EPOCHS = 5
+EPOCHS = 15
 BATCH_SIZE = 32
-LEARNING_RATE = 1e-3
+LEARNING_RATE = 5e-4
 DEVICE = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
 
 # TO_DO 5: data augmentation. With 100 images per class, this matters.
 #   For now, training images are not changed at all. Build your own T.Compose([...]) with random changes,
 #   and end it with the same ToTensor and Normalize as eval_transform (see model.py).
-train_transform = eval_transform
+train_transform = T.Compose([
+    T.RandomResizedCrop(224, scale=(0.6, 1.0)),   # zoom et cadrage variés
+    T.RandomHorizontalFlip(),
+    T.RandomRotation(20),                         # objet penché
+    T.ColorJitter(0.3, 0.3, 0.3, 0.05),           # lumières différentes
+    T.RandomGrayscale(p=0.1),                     # forcer à regarder la texture
+    T.ToTensor(),
+    T.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+])
 
 
 def make_loaders(val_share=0.2, seed=2):
@@ -49,9 +57,11 @@ def train_one_epoch(model, loader, optimizer, loss_fn):
 
         # TO_DO 3: one training step.
         #   Reset the gradients, compute the outputs and the loss, backpropagate, update the weights.
-        loss = None
-        if loss is None:
-            raise NotImplementedError("TO_DO 3 in train.py: write the training step")
+        optimizer.zero_grad()
+        outputs = model(images)
+        loss = loss_fn(outputs, labels)
+        loss.backward()
+        optimizer.step()
 
         total += loss.item() * len(images)
     return total / len(loader.dataset)
@@ -66,7 +76,7 @@ def evaluate(model, loader):
         images, labels = images.to(DEVICE), labels.to(DEVICE)
 
         # TO_DO 4: add to `correct` the number of images whose highest output is the right class.
-        raise NotImplementedError("TO_DO 4 in train.py: count the correct predictions")
+        correct += (model(images).argmax(dim=1) == labels).sum().item()
 
     return correct / len(loader.dataset)
 
