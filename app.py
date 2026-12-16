@@ -15,12 +15,26 @@ TEST_FOLDER = Path("data/test")
 
 st.set_page_config(page_title="Sherlock Bin", page_icon="🕵️", layout="centered")
 
+CSS = """
+.stApp {background: linear-gradient(160deg, #1b1a2e 0%, #2b2140 60%, #3b2a1a 100%);}
+h1, h2, h3 {font-family: Georgia, serif; color: #F4D58D !important;}
+.stTabs [aria-selected="true"] {color: #F4D58D !important;}
+"""
+st.markdown("<" + "style>" + CSS + "</" + "style>", unsafe_allow_html=True)
+
 BINS = {  # colour, bin, tip
     "cardboard": ("#C8A165", "🟨 Yellow bin", "Flatten the box to save space."),
     "glass":     ("#2E8B57", "🟩 Glass container", "No caps or lids, please!"),
     "metal":     ("#8A9BA8", "🟨 Yellow bin", "Cans can be recycled forever."),
     "paper":     ("#4A90D9", "🟦 Paper bin", "No need to remove the staples."),
     "plastic":   ("#E8A33D", "🟨 Yellow bin", "Empty the bottle before throwing it away."),
+}
+QUOTES = {
+    "cardboard": "A box, Watson! The corrugated layers gave it away.",
+    "glass": "Transparent as a guilty conscience. Glass, without a doubt.",
+    "metal": "That metallic shine never lies. Case closed.",
+    "paper": "Thin, light, and full of stories. Paper, my dear Watson.",
+    "plastic": "Plastic! The usual suspect of every ocean crime.",
 }
 CONFIDENCE_MIN = 0.55  # below this, Sherlock admits he is not sure
 
@@ -43,6 +57,8 @@ def try_page(model):
     best = max(range(len(CLASSES)), key=lambda i: probabilities[i])
     label, conf = CLASSES[best], probabilities[best]
     color, bin_name, tip = BINS[label]
+    st.session_state.cases = st.session_state.get("cases", 0) + 1
+    st.caption(f"📁 Case #{st.session_state.cases} solved today")
 
     left, right = st.columns([1, 1])
     left.image(image, use_container_width=True)
@@ -59,25 +75,39 @@ def try_page(model):
                 f"<div style='font-size:18px'>{bin_name}</div></div>", unsafe_allow_html=True)
             st.progress(conf, f"Confidence: {conf:.0%}")
             st.info(f"♻️ {tip}")
+            st.markdown(f"> 🕵️ *{QUOTES[label]}*")
+            if conf > 0.9:
+                st.balloons()
     st.markdown("##### The clues")
     st.bar_chart(pd.Series(probabilities, index=CLASSES), horizontal=True)
+
 
 def about_page():
     st.header("🕵️ The investigation behind Sherlock Bin")
     st.write("By **Ranim Mhiri**, Master's student, PSL Dauphine Tunis.")
     st.subheader("My experiment log")
     st.table(pd.DataFrame({
-        "What I changed": ["First model: MobileNetV3, last layer only + data augmentation",
-                           "Unfroze the head and the last 3 blocks, 15 epochs, lr 5e-4"],
-        "Validation accuracy": ["63%", "72%"],
-        "What I think": ["Good start, but a frozen network cannot adapt to waste images",
-                         "+9 points, but some overfitting (train loss 0.13)"],
+        "What I changed": [
+            "MobileNetV3, last layer only + basic augmentation",
+            "Unfroze head + last 3 blocks, 15 epochs, lr 5e-4",
+            "EfficientNet-B0 + label smoothing 0.1",
+            "Full fine-tuning, 10x smaller lr for old layers, cosine schedule",
+            "TrivialAugmentWide + RandomErasing, + flip TTA at prediction"],
+        "Validation accuracy": ["63%", "72%", "74%", "76%", "77% (live score 73%)"],
+        "What I think": [
+            "Good start, but a frozen network cannot adapt to waste",
+            "+9 points, but overfitting (train loss 0.13)",
+            "Stronger network, label smoothing fights overconfidence",
+            "Much more stable: old ImageNet knowledge is preserved",
+            "Slower learning but best generalisation"],
     }))
     st.subheader("My ideas")
     st.markdown("""
-- **Augmentation designed for real life**: zoom, rotation, lighting changes, and sometimes grayscale so the model looks at texture rather than colour.
-- **Sherlock knows when to doubt**: below 55% confidence, the app admits it is unsure instead of being confidently wrong.
-- **A useful app**: material colour, the right bin and a recycling tip.
+- **Two learning speeds**: the pre-trained layers learn 10x slower than the new head, so ImageNet knowledge is kept.
+- **Strong, automatic augmentation** (TrivialAugment + RandomErasing): the model must recognise the material even when part of the object is hidden.
+- **Test-time augmentation**: each photo is also seen mirrored, and both predictions are averaged.
+- **Sherlock knows when to doubt**: below 55% confidence, the app admits it is unsure.
+- **A useful and fun app**: the right bin, a recycling tip, a Sherlock quote and a case counter.
 """)
 
 
@@ -155,6 +185,7 @@ def submit_page(model, version):
 
 # ------------------------------------------------------------------ the app
 st.title("🕵️ Sherlock Bin")
+st.caption("*\"When you have eliminated the impossible, whatever remains must be recycled.\"*")
 model, version = None, None
 if MODEL_FILE.exists():
     version = MODEL_FILE.stat().st_mtime
@@ -162,7 +193,7 @@ if MODEL_FILE.exists():
 else:
     st.info("No model yet. Complete the TO_DOs, then run: python train.py")
 
-try_tab, about_tab, submit_tab = st.tabs(["Try it", "About", "Submit"])
+try_tab, about_tab, submit_tab = st.tabs(["🔍 Try it", "📜 About", "📮 Submit"])
 with try_tab:
     if model is not None:
         try_page(model)

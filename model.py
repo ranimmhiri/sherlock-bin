@@ -55,8 +55,10 @@ def predict(model, images):
     #   a) Apply eval_transform to each image and stack the results into one batch.
     #   b) Give the batch to the model, then turn its outputs into probabilities that sum to 1 for each image.
     batch = torch.stack([eval_transform(img.convert("RGB")) for img in images])
-    logits = model(batch)
-    return torch.softmax(logits, dim=1)
+    # TTA : moyenne des prédictions sur l'image et sur son miroir
+    p1 = torch.softmax(model(batch), dim=1)
+    p2 = torch.softmax(model(torch.flip(batch, dims=[3])), dim=1)
+    return (p1 + p2) / 2
 
 def save_model(model, name, path="model.pt"):
     torch.save({"name": name, "weights": model.state_dict()}, path)

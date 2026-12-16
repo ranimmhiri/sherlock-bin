@@ -11,23 +11,22 @@ from torchvision.datasets import ImageFolder
 from model import CLASSES, build_model, eval_transform, save_model
 
 # Your settings: change them, and write down what each change gives.
-MODEL = "mobilenet_v3_small"        # mobilenet_v3_small | resnet18 | efficientnet_b0
+MODEL = "efficientnet_b0"       # mobilenet_v3_small | resnet18 | efficientnet_b0
 EPOCHS = 15
 BATCH_SIZE = 32
-LEARNING_RATE = 5e-4
+LEARNING_RATE = 1e-3
 DEVICE = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
 
 # TO_DO 5: data augmentation. With 100 images per class, this matters.
 #   For now, training images are not changed at all. Build your own T.Compose([...]) with random changes,
 #   and end it with the same ToTensor and Normalize as eval_transform (see model.py).
 train_transform = T.Compose([
-    T.RandomResizedCrop(224, scale=(0.6, 1.0)),   # zoom et cadrage variés
+    T.RandomResizedCrop(224, scale=(0.6, 1.0)),
     T.RandomHorizontalFlip(),
-    T.RandomRotation(20),                         # objet penché
-    T.ColorJitter(0.3, 0.3, 0.3, 0.05),           # lumières différentes
-    T.RandomGrayscale(p=0.1),                     # forcer à regarder la texture
+    T.TrivialAugmentWide(),                       # augmentation automatique et variée
     T.ToTensor(),
     T.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+    T.RandomErasing(p=0.25),                      # cache un morceau : force à regarder tout l'objet
 ])
 
 
@@ -85,15 +84,26 @@ def main():
     torch.manual_seed(0)
     train_loader, val_loader = make_loaders()
     model = build_model(MODEL).to(DEVICE)
-    trainable = [p for p in model.parameters() if p.requires_grad]
-    print(f"{MODEL} on {DEVICE}: {sum(p.numel() for p in trainable):,} parameters to train")
-    optimizer = torch.optim.AdamW(trainable, lr=LEARNING_RATE)
-    loss_fn = nn.CrossEntropyLoss()
+
+    # fine-tuning complet : la tête apprend vite, les anciennes couches 10x plus lentement
+    for p in model.parameters():
+        p.requires_grad = True
+    head = model.fc if MODEL == "resnet18" else model.classifier
+    head_ids = {id(p) for p in head.parameters()}
+    backbone = [p for p in model.parameters() if id(p) not in head_ids]
+    print(f"{MODEL} on {DEVICE}: {sum(p.numel() for p in model.parameters()):,} parameters to train")
+    optimizer = torch.optim.AdamW([
+        {"params": backbone, "lr": LEARNING_RATE / 10},
+        {"params": head.parameters(), "lr": LEARNING_RATE},
+    ], weight_decay=0.01)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=EPOCHS)
+    loss_fn = nn.CrossEntropyLoss(label_smoothing=0.1)
 
     best = -1.0
     for epoch in range(1, EPOCHS + 1):
         start = time.time()
         loss = train_one_epoch(model, train_loader, optimizer, loss_fn)
+        scheduler.step()
         accuracy = evaluate(model, val_loader)
         kept = ""
         if accuracy > best:
